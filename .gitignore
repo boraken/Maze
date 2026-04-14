@@ -1,0 +1,29 @@
+# Build output
+build/
+dist/
+out/
+bin/
+
+# Gradle
+.gradle/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Downloaded deps (Makefile)
+lib/
+
+# Local install target
+maze-app/
