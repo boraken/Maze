@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Maze -- Лабиринты и пещеры</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0e1a; --bg-card: #111827; --bg-input: #0d1220;
+      --border: #1e2a3a; --border-bright: #2a3f5f;
+      --accent: #22d3ee; --accent-dim: rgba(34,211,238,0.15);
+      --accent-glow: rgba(34,211,238,0.3);
+      --danger: #f43f5e; --text: #e2e8f0; --text-dim: #64748b;
+      --canvas-bg: #0f1729; --wall-color: #22d3ee; --path-color: #f43f5e;
+      --cave-alive: #1e293b; --cave-dead: #0ea5e9;
+      --font-ui: 'Outfit', sans-serif; --font-mono: 'IBM Plex Mono', monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-ui); background: var(--bg); color: var(--text);
+      min-height: 100vh;
+      background-image:
+        linear-gradient(rgba(34,211,238,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34,211,238,0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .header {
+      display: flex; align-items: center; gap: 24px; padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10,14,26,0.8); backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .logo { font-size: 22px; font-weight: 700; font-family: var(--font-mono);
+      color: var(--accent); letter-spacing: 3px; text-shadow: 0 0 20px var(--accent-glow); }
+    .tabs { display: flex; gap: 4px; }
+    .tab {
+      padding: 8px 20px; border: 1px solid transparent; border-radius: 8px;
+      background: transparent; color: var(--text-dim); font-family: var(--font-ui);
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.2s;
+    }
+    .tab:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+    .tab.active { color: var(--accent); background: var(--accent-dim);
+      border-color: rgba(34,211,238,0.2); }
+    .content { display: flex; gap: 28px; padding: 28px 32px;
+      flex-wrap: wrap; align-items: flex-start; }
+    .content[hidden] { display: none; }
+    .canvas-wrap {
+      background: var(--canvas-bg); border: 1px solid var(--border-bright);
+      border-radius: 12px; padding: 10px; position: relative;
+      box-shadow: 0 0 30px rgba(34,211,238,0.05), inset 0 0 30px rgba(0,0,0,0.3);
+    }
+    canvas { display: block; border-radius: 6px; }
+    .controls { flex: 1; min-width: 280px; max-width: 380px;
+      display: flex; flex-direction: column; gap: 16px; }
+    .section { padding: 14px 16px; border: 1px solid var(--border);
+      border-radius: 10px; background: var(--bg-card); }
+    .section-title { font-size: 10px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 2px; color: var(--text-dim); margin-bottom: 10px;
+      font-family: var(--font-mono); }
+    .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+    label.field { display: flex; flex-direction: column; gap: 3px;
+      font-size: 11px; color: var(--text-dim); font-weight: 500; }
+    input, select {
+      padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg-input); color: var(--text); font-family: var(--font-mono);
+      font-size: 13px; outline: none; width: 72px; transition: border-color 0.2s;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    select { width: auto; cursor: pointer; font-family: var(--font-ui); }
+    .btn {
+      padding: 8px 18px; border: none; border-radius: 8px;
+      font-family: var(--font-ui); font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), #06b6d4);
+      color: #0a0e1a; box-shadow: 0 2px 12px var(--accent-glow); }
+    .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-outline { background: transparent;
+      border: 1px solid rgba(34,211,238,0.3); color: var(--accent); }
+    .btn-outline:hover { background: var(--accent-dim); }
+    .btn:disabled { opacity: 0.4; cursor: default; filter: none; transform: none; }
+    .status {
+      padding: 10px 14px; border-radius: 8px; font-family: var(--font-mono);
+      font-size: 12px; border: 1px solid var(--border);
+      background: rgba(34,211,238,0.05); color: var(--accent);
+      min-height: 20px; overflow: hidden; text-overflow: ellipsis;
+    }
+    .status.error { border-color: rgba(244,63,94,0.3); color: var(--danger);
+      background: rgba(244,63,94,0.05); }
+    .progress-wrap { height: 4px; border-radius: 2px; background: var(--border);
+      margin-top: 8px; overflow: hidden; display: none; }
+    .progress-bar { height: 100%; border-radius: 2px; width: 0;
+      background: linear-gradient(90deg, var(--accent), #06b6d4);
+      transition: width 0.15s; }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <div class="logo">MAZE</div>
+  <nav class="tabs">
+    <button class="tab active" data-tab="maze">Лабиринт</button>
+    <button class="tab" data-tab="cave">Пещера</button>
+  </nav>
+</header>
+
+<!-- ЛАБИРИНТ -->
+<div class="content" id="maze-tab">
+  <div class="canvas-wrap">
+    <canvas id="maze-canvas" width="500" height="500"></canvas>
+  </div>
+  <div class="controls">
+    <div class="section">
+      <div class="section-title">Файл</div>
+      <div class="row">
+        <button class="btn btn-primary" id="btn-load-maze">Загрузить</button>
+        <button class="btn btn-outline" id="btn-save-maze">Сохранить</button>
+      </div>
+      <input type="file" id="file-maze" accept=".txt,.maze" hidden>
+    </div>
+    <div class="section">
+      <div class="section-title">Генерация * Эллер</div>
+      <div class="row">
+        <label class="field">Строки <input type="number" id="gen-rows" value="10" min="1" max="50"></label>
+        <label class="field">Столбцы <input type="number" id="gen-cols" value="10" min="1" max="50"></label>
+        <button class="btn btn-primary" id="btn-generate">Генерировать</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">Решение</div>
+      <div class="row" style="margin-bottom:8px">
+        <label class="field">Старт (стр) <input type="number" id="start-r" value="1" min="1"></label>
+        <label class="field">(стлб) <input type="number" id="start-c" value="1" min="1"></label>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label class="field">Конец (стр) <input type="number" id="end-r" value="10" min="1"></label>
+        <label class="field">(стлб) <input type="number" id="end-c" value="10" min="1"></label>
+      </div>
+      <div class="row">
+        <label class="field">Режим
+          <select id="solve-mode">
+            <option value="bfs">BFS (кратчайший)</option>
+            <option value="qlearn">Q-Learning (RL)</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" id="btn-solve">Решить</button>
+        <!-- Кнопка "Обучить" -- видна ТОЛЬКО при выборе Q-Learning.
+             По умолчанию скрыта (display:none).
+             При выборе Q-Learning в <select> появляется через JS. -->
+        <button class="btn btn-primary" id="btn-train" style="display:none">Обучить</button>
+      </div>
+      <div class="progress-wrap" id="ql-progress"><div class="progress-bar" id="ql-bar"></div></div>
+    </div>
+    <div class="status" id="maze-status">Готов к работе</div>
+  </div>
+</div>
+
+<!-- ПЕЩЕРА -->
+<div class="content" id="cave-tab" hidden>
+  <div class="canvas-wrap">
+    <canvas id="cave-canvas" width="500" height="500"></canvas>
+  </div>
+  <div class="controls">
+    <div class="section">
+      <div class="section-title">Файл</div>
+      <div class="row">
+        <button class="btn btn-primary" id="btn-load-cave">Загрузить</button>
+        <button class="btn btn-outline" id="btn-save-cave">Сохранить</button>
+      </div>
+      <input type="file" id="file-cave" accept=".txt,.cave" hidden>
+    </div>
+    <div class="section">
+      <div class="section-title">Генерация</div>
+      <div class="row" style="margin-bottom:8px">
+        <label class="field">Строки <input type="number" id="cave-rows" value="20" min="1" max="50"></label>
+        <label class="field">Столбцы <input type="number" id="cave-cols" value="20" min="1" max="50"></label>
+        <label class="field">Шанс <input type="number" id="init-chance" value="0.45" min="0" max="1" step="0.05" style="width:80px"></label>
+      </div>
+      <div class="row">
+        <button class="btn btn-primary" id="btn-gen-cave">Генерировать</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">Клеточный автомат</div>
+      <div class="row">
+        <label class="field">Рождение <input type="number" id="birth-limit" value="4" min="0" max="7"></label>
+        <label class="field">Смерть <input type="number" id="death-limit" value="3" min="0" max="7"></label>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">Симуляция</div>
+      <div class="row" style="margin-bottom:8px">
+        <button class="btn btn-primary" id="btn-step">Шаг</button>
+        <button class="btn btn-primary" id="btn-auto">Авто</button>
+        <button class="btn btn-outline" id="btn-stop" disabled>Стоп</button>
+      </div>
+      <div class="row">
+        <label class="field">Задержка (мс) <input type="number" id="auto-delay" value="300" min="50" max="5000" style="width:80px"></label>
+      </div>
+    </div>
+    <div class="status" id="cave-status">Готов к работе</div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const FIELD = 500, WALL_W = 2;
+
+// Состояние приложения
+const state = {
+  maze: null, path: null, cave: null, autoTimer: null,
+  qlHeatmap: null,    // double[][] maxQValues
+  qlArrows: null,     // int[][] bestActions
+  qlInfo: null,       // бейдж прогресса на canvas
+  qlShowViz: false,   // показывать heatmap/стрелки
+  qlTraining: false,  // идёт обучение
+  qlTrained: false,   // агент обучен на сервере
+  qlGoalRow: -1,      // цель обучения (0-индексация)
+  qlGoalCol: -1,
+};
+
+const $ = id => document.getElementById(id);
+const num = id => parseInt($(id).value) || 0;
+
+function setMazeStatus(t, err = false) {
+  const el = $('maze-status'); el.textContent = t;
+  el.className = 'status' + (err ? ' error' : '');
+}
+function setCaveStatus(t, err = false) {
+  const el = $('cave-status'); el.textContent = t;
+  el.className = 'status' + (err ? ' error' : '');
+}
+
+/** Сброс визуализации и флага обученности (лабиринт сменился). */
+function invalidateQL() {
+  state.qlHeatmap = null; state.qlArrows = null; state.qlInfo = null;
+  state.qlShowViz = false;
+  state.qlTrained = false;
+  state.qlGoalRow = -1;
+  state.qlGoalCol = -1;
+}
+
+// === API ===
+
+async function api(url, body) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(await r.text() || `HTTP ${r.status}`);
+  const txt = await r.text();
+  return txt ? JSON.parse(txt) : null;
+}
+
+// === Отрисовка лабиринта (6 слоёв) ===
+
+function drawMaze(maze, path) {
+  const cv = $('maze-canvas'), ctx = cv.getContext('2d');
+  const s = getComputedStyle(document.documentElement);
+
+  ctx.fillStyle = s.getPropertyValue('--canvas-bg').trim();
+  ctx.fillRect(0, 0, FIELD, FIELD);
+  if (!maze) return;
+
+  const { rows, cols, rightWalls, bottomWalls } = maze;
+  const cw = FIELD / cols, ch = FIELD / rows;
+
+  // Слой 1: Heatmap Q-значений
+  if (state.qlShowViz && state.qlHeatmap) drawHeatmap(ctx, state.qlHeatmap, rows, cols, cw, ch);
+
+  // Слой 2: Стрелки политики
+  if (state.qlShowViz && state.qlArrows && cw > 10 && ch > 10)
+    drawArrows(ctx, state.qlArrows, rows, cols, cw, ch);
+
+  // Слой 3: Стены
+  ctx.fillStyle = s.getPropertyValue('--wall-color').trim();
+  ctx.fillRect(0, 0, FIELD, WALL_W);
+  ctx.fillRect(0, 0, WALL_W, FIELD);
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const x2 = Math.round((j + 1) * cw), y2 = Math.round((i + 1) * ch);
+      if (rightWalls[i][j] === 1)
+        ctx.fillRect(x2 - 1, Math.round(i * ch), WALL_W, Math.round(ch) + WALL_W);
+      if (bottomWalls[i][j] === 1)
+        ctx.fillRect(Math.round(j * cw), y2 - 1, Math.round(cw) + WALL_W, WALL_W);
+    }
+
+  // Слой 4: Путь решения
+  if (path && path.length > 1) {
+    const pc = s.getPropertyValue('--path-color').trim();
+    ctx.save(); ctx.strokeStyle = pc; ctx.globalAlpha = 0.25;
+    ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawLine(ctx, path, cw, ch); ctx.restore();
+    ctx.strokeStyle = pc; ctx.lineWidth = 2;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawLine(ctx, path, cw, ch);
+  }
+
+  // Слой 5: Бейдж прогресса
+  if (state.qlShowViz && state.qlInfo) {
+    ctx.save();
+    ctx.font = '600 11px "IBM Plex Mono"';
+    const tw = ctx.measureText(state.qlInfo).width, pad = 6;
+    ctx.fillStyle = 'rgba(0,0,0,0.75)';
+    const bx = FIELD - tw - pad * 3, by = 4, bw = tw + pad * 2, bh = 22;
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillText(state.qlInfo, FIELD - tw - pad * 2, 19);
+    ctx.restore();
+  }
+}
+
+/** Heatmap с гистограммной эквализацией (ранговая нормализация). */
+function drawHeatmap(ctx, hm, rows, cols, cw, ch) {
+  const flat = [];
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++)
+      flat.push(hm[i][j]);
+
+  const sorted = Float64Array.from(flat).sort();
+  const total = sorted.length;
+
+  function bisect(arr, val) {
+    let lo = 0, hi = arr.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (arr[mid] < val) { lo = mid + 1; } else { hi = mid; }
+    }
+    return lo;
+  }
+
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < cols; j++) {
+      const rank = bisect(sorted, hm[i][j]);
+      const n = total > 1 ? rank / (total - 1) : 0.5;
+      const r = Math.round(n * 200);
+      const g = Math.round(60 + n * 195);
+      const b = Math.round(180 - n * 140);
+      ctx.fillStyle = `rgba(${r},${g},${b},0.45)`;
+      ctx.fillRect(Math.round(j * cw), Math.round(i * ch), Math.ceil(cw), Math.ceil(ch));
+    }
+  }
+}
+
+/** Стрелки политики: действие с максимальным Q в каждой ячейке. */
+function drawArrows(ctx, arr, rows, cols, cw, ch) {
+  const dr = [-1,1,0,0], dc = [0,0,-1,1];
+  const aL = Math.min(cw, ch) * 0.28, hL = aL * 0.45;
+  ctx.strokeStyle = 'rgba(226,232,240,0.5)';
+  ctx.fillStyle = 'rgba(226,232,240,0.5)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < rows; i++)
+    for (let j = 0; j < cols; j++) {
+      const a = arr[i][j];
+      const cx = (j+.5)*cw, cy = (i+.5)*ch;
+      const dx = dc[a], dy = dr[a];
+      ctx.beginPath();
+      ctx.moveTo(cx-dx*aL*.5, cy-dy*aL*.5);
+      ctx.lineTo(cx+dx*aL*.5, cy+dy*aL*.5);
+      ctx.stroke();
+      const ex = cx+dx*aL*.5, ey = cy+dy*aL*.5, px=-dy, py=dx;
+      ctx.beginPath(); ctx.moveTo(ex, ey);
+      ctx.lineTo(ex-dx*hL+px*hL*.4, ey-dy*hL+py*hL*.4);
+      ctx.lineTo(ex-dx*hL-px*hL*.4, ey-dy*hL-py*hL*.4);
+      ctx.closePath(); ctx.fill();
+    }
+}
+
+function drawLine(ctx, path, cw, ch) {
+  ctx.beginPath();
+  ctx.moveTo(Math.round((path[0][1]+.5)*cw), Math.round((path[0][0]+.5)*ch));
+  for (let k=1; k<path.length; k++)
+    ctx.lineTo(Math.round((path[k][1]+.5)*cw), Math.round((path[k][0]+.5)*ch));
+  ctx.stroke();
+}
+
+// === Отрисовка пещеры ===
+
+function drawCave(cave) {
+  const cv = $('cave-canvas'), ctx = cv.getContext('2d');
+  const s = getComputedStyle(document.documentElement);
+  ctx.fillStyle = s.getPropertyValue('--canvas-bg').trim();
+  ctx.fillRect(0, 0, FIELD, FIELD);
+  if (!cave) return;
+  const { rows, cols, grid } = cave;
+  const cw = FIELD/cols, ch = FIELD/rows;
+  const ac = s.getPropertyValue('--cave-alive').trim();
+  const dc2 = s.getPropertyValue('--cave-dead').trim();
+  for (let i=0;i<rows;i++)
+    for (let j=0;j<cols;j++) {
+      ctx.fillStyle = grid[i][j]===1 ? ac : dc2;
+      ctx.fillRect(Math.round(j*cw), Math.round(i*ch), Math.ceil(cw), Math.ceil(ch));
+    }
+}
+
+// === Обработчики: лабиринт ===
+
+$('btn-load-maze').addEventListener('click', () => $('file-maze').click());
+$('file-maze').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    try {
+      setMazeStatus('Загрузка...');
+      const maze = await api('/api/maze/parse', { text: ev.target.result });
+      state.maze = maze; state.path = null;
+      invalidateQL();
+      $('end-r').value = maze.rows; $('end-c').value = maze.cols;
+      drawMaze(maze, null);
+      setMazeStatus(`Загружен ${maze.rows}x${maze.cols}`);
+    } catch (err) { setMazeStatus('Ошибка: '+err.message, true); }
+  };
+  reader.readAsText(f); e.target.value = '';
+});
+
+$('btn-generate').addEventListener('click', async () => {
+  const rows = num('gen-rows'), cols = num('gen-cols');
+  if (rows<1||rows>50||cols<1||cols>50) { setMazeStatus('Размеры: 1-50', true); return; }
+  try {
+    setMazeStatus('Генерация...');
+    const maze = await api('/api/maze/generate', { rows, cols });
+    state.maze = maze; state.path = null;
+    invalidateQL();
+    $('end-r').value = rows; $('end-c').value = cols;
+    drawMaze(maze, null);
+    setMazeStatus(`Сгенерирован ${rows}x${cols} (Эллер)`);
+  } catch (err) { setMazeStatus('Ошибка: '+err.message, true); }
+});
+
+$('btn-save-maze').addEventListener('click', async () => {
+  if (!state.maze) { setMazeStatus('Нечего сохранять', true); return; }
+  try {
+    const resp = await api('/api/maze/serialize', state.maze);
+    const blob = new Blob([resp.text], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `maze_${state.maze.rows}x${state.maze.cols}.txt`;
+    a.click(); URL.revokeObjectURL(a.href);
+    setMazeStatus('Файл сохранён');
+  } catch (err) { setMazeStatus('Ошибка: '+err.message, true); }
+});
+
+// === Решение ===
+
+$('btn-solve').addEventListener('click', async () => {
+  if (!state.maze) { setMazeStatus('Загрузите лабиринт', true); return; }
+  if (state.qlTraining) { setMazeStatus('Обучение в процессе...', true); return; }
+
+  const sr = num('start-r')-1, sc = num('start-c')-1;
+  const er = num('end-r')-1,   ec = num('end-c')-1;
+
+  const rows = state.maze.rows, cols = state.maze.cols;
+  if (sr < 0 || sr >= rows || sc < 0 || sc >= cols
+      || er < 0 || er >= rows || ec < 0 || ec >= cols) {
+    setMazeStatus(`Координаты вне лабиринта (1..${rows} x 1..${cols})`, true);
+    return;
+  }
+
+  if ($('solve-mode').value === 'bfs') {
+    await solveBfs(sr, sc, er, ec);
+  } else {
+    await solveQL(sr, sc, er, ec);
+  }
+});
+
+// Переключение видимости кнопки «Обучить» по режиму
+$('solve-mode').addEventListener('change', () => {
+  $('btn-train').style.display = $('solve-mode').value === 'qlearn' ? '' : 'none';
+});
+
+// Кнопка «Обучить»
+$('btn-train').addEventListener('click', async () => {
+  if (!state.maze) { setMazeStatus('Загрузите лабиринт', true); return; }
+  if (state.qlTraining) { setMazeStatus('Обучение уже в процессе...', true); return; }
+
+  const er = num('end-r') - 1, ec = num('end-c') - 1;
+  const rows = state.maze.rows, cols = state.maze.cols;
+
+  if (er < 0 || er >= rows || ec < 0 || ec >= cols) {
+    setMazeStatus(`Конечная точка вне лабиринта (1..${rows} x 1..${cols})`, true);
+    return;
+  }
+
+  await trainAnimated(er, ec);
+});
+
+// === BFS ===
+
+async function solveBfs(sr, sc, er, ec) {
+  state.qlShowViz = false;
+  try {
+    setMazeStatus('BFS поиск...');
+    const resp = await api('/api/maze/solve/bfs', {
+      maze: state.maze, startRow: sr, startCol: sc, endRow: er, endCol: ec
+    });
+    if (resp.found) {
+      state.path = resp.path; drawMaze(state.maze, state.path);
+      setMazeStatus(`BFS: путь ${resp.length} ячеек`);
+    } else {
+      state.path = null; drawMaze(state.maze, null);
+      setMazeStatus('Путь не найден', true);
+    }
+  } catch (err) { setMazeStatus('Ошибка: '+err.message, true); }
+}
+
+// === Q-Learning: путь из обученного агента ===
+
+async function solveQL(sr, sc, er, ec) {
+  if (!state.qlTrained) {
+    setMazeStatus('Агент не обучен. Нажмите «Обучить»', true);
+    return;
+  }
+
+  // Валидация совпадения цели с целью обучения
+  if (er !== state.qlGoalRow || ec !== state.qlGoalCol) {
+    setMazeStatus(
+      `Агент обучен на цель (${state.qlGoalRow+1}, ${state.qlGoalCol+1}), `
+      + `а указана (${er+1}, ${ec+1}). Переобучите кнопкой «Обучить».`, true
+    );
+    return;
+  }
+
+  try {
+    setMazeStatus('Q-Learning: построение маршрута...');
+    state.qlShowViz = true;
+
+    const resp = await api('/api/maze/qlearning/path', {
+      startRow: sr, startCol: sc, goalRow: er, goalCol: ec
+    });
+    if (resp.found) {
+      state.path = resp.path;
+      state.qlInfo = `Путь: ${resp.length} ячеек`;
+      drawMaze(state.maze, state.path);
+      setMazeStatus(`Q-Learning: путь ${resp.length} ячеек`);
+    } else {
+      state.path = null; drawMaze(state.maze, null);
+      setMazeStatus('Q-Learning: путь не найден', true);
+    }
+  } catch (err) {
+    setMazeStatus('Ошибка: ' + err.message, true);
+  }
+}
+
+/**
+ * Анимированное обучение Q-Learning.
+ * init (force=true) → ~50 batch → готово.
+ * Количество эпизодов адаптивно: cells × ln(cells) × 5.
+ */
+async function trainAnimated(er, ec) {
+  state.qlTraining = true;
+  state.qlShowViz = true;
+  state.qlGoalRow = er;
+  state.qlGoalCol = ec;
+  $('btn-solve').disabled = true;
+  $('btn-train').disabled = true;
+  const bar = $('ql-bar');
+  $('ql-progress').style.display = 'block';
+  bar.style.width = '0%';
+
+  state.path = null;
+  drawMaze(state.maze, null);
+
+  const cells = state.maze.rows * state.maze.cols;
+  const safetyFactor = 5;
+  const total = Math.round(cells * Math.log(cells) * safetyFactor);
+  const batch = Math.max(100, Math.floor(total / 50));
+  const num = Math.ceil(total / batch);
+
+  try {
+    setMazeStatus(`Q-Learning: инициализация (${total} эпизодов)...`);
+    await api('/api/maze/qlearning/init', {
+      maze: state.maze, goalRow: er, goalCol: ec, force: true,
+      totalEpisodes: total
+    });
+
+    for (let b = 0; b < num; b++) {
+      const snap = await api('/api/maze/qlearning/batch', { batchSize: batch });
+
+      state.qlHeatmap = snap.maxQValues;
+      state.qlArrows = snap.bestActions;
+      state.qlInfo = `Эпизод: ${snap.episodesTrained}/${total}  \u03B5: ${snap.epsilon.toFixed(3)}`;
+      state.path = null;
+      bar.style.width = `${((b+1)/num)*100}%`;
+
+      drawMaze(state.maze, null);
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    }
+
+    state.qlTrained = true;
+    state.qlInfo = `Обучение завершено: ${total} эпизодов`;
+    drawMaze(state.maze, null);
+    setMazeStatus('Q-Learning: обучение завершено. Нажмите «Решить» для маршрута.');
+
+  } catch (err) {
+    setMazeStatus('Ошибка: '+err.message, true);
+  } finally {
+    state.qlTraining = false;
+    $('btn-solve').disabled = false;
+    $('btn-train').disabled = false;
+    $('ql-progress').style.display = 'none';
+  }
+}
+
+// === Обработчики: пещера ===
+
+$('btn-load-cave').addEventListener('click', () => $('file-cave').click());
+$('file-cave').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = async ev => {
+    try {
+      setCaveStatus('Загрузка...');
+      const cave = await api('/api/cave/parse', { text: ev.target.result });
+      state.cave = cave; drawCave(cave);
+      setCaveStatus(`Пещера ${cave.rows}x${cave.cols}`);
+    } catch (err) { setCaveStatus('Ошибка: '+err.message, true); }
+  };
+  reader.readAsText(f); e.target.value = '';
+});
+
+$('btn-gen-cave').addEventListener('click', async () => {
+  const rows = num('cave-rows') || 20;
+  const cols = num('cave-cols') || 20;
+  const initChance = parseFloat($('init-chance').value) || 0.45;
+  if (rows < 1 || rows > 50 || cols < 1 || cols > 50) {
+    setCaveStatus('Размеры: 1-50', true); return; }
+  try {
+    setCaveStatus('Генерация...');
+    const cave = await api('/api/cave/generate', { rows, cols, initChance });
+    state.cave = cave; drawCave(cave);
+    setCaveStatus(`Сгенерирована ${cave.rows}x${cave.cols} (шанс: ${initChance})`);
+  } catch (err) { setCaveStatus('Ошибка: '+err.message, true); }
+});
+
+$('btn-save-cave').addEventListener('click', async () => {
+  if (!state.cave) { setCaveStatus('Нечего сохранять', true); return; }
+  try {
+    const resp = await api('/api/cave/serialize', state.cave);
+    const blob = new Blob([resp.text], { type: 'text/plain' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `cave_${state.cave.rows}x${state.cave.cols}.txt`;
+    a.click(); URL.revokeObjectURL(a.href);
+    setCaveStatus('Файл сохранён');
+  } catch (err) { setCaveStatus('Ошибка: '+err.message, true); }
+});
+
+async function doCaveStep() {
+  if (!state.cave) { setCaveStatus('Загрузите пещеру', true); return false; }
+  try {
+    const resp = await api('/api/cave/step', {
+      cave: state.cave, birthLimit: num('birth-limit'), deathLimit: num('death-limit')
+    });
+    state.cave = resp.cave; drawCave(state.cave);
+    if (!resp.changed) { setCaveStatus('Стабилизировалась'); return false; }
+    return true;
+  } catch (err) { setCaveStatus('Ошибка: '+err.message, true); return false; }
+}
+
+$('btn-step').addEventListener('click', doCaveStep);
+
+$('btn-auto').addEventListener('click', () => {
+  if (!state.cave) { setCaveStatus('Загрузите пещеру', true); return; }
+  if (state.autoTimer) return;
+  $('btn-auto').disabled = true; $('btn-stop').disabled = false;
+  setCaveStatus('Авто-режим...');
+  state.autoTimer = setInterval(async () => {
+    if (!(await doCaveStep())) {
+      clearInterval(state.autoTimer); state.autoTimer = null;
+      $('btn-auto').disabled = false; $('btn-stop').disabled = true;
+    }
+  }, num('auto-delay')||300);
+});
+
+$('btn-stop').addEventListener('click', () => {
+  if (state.autoTimer) { clearInterval(state.autoTimer); state.autoTimer = null; }
+  $('btn-auto').disabled = false; $('btn-stop').disabled = true;
+  setCaveStatus('Остановлено');
+});
+
+// === Вкладки ===
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    $('maze-tab').hidden = tab.dataset.tab !== 'maze';
+    $('cave-tab').hidden = tab.dataset.tab !== 'cave';
+  });
+});
+
+drawMaze(null, null);
+drawCave(null);
+</script>
+</body>
+</html>
